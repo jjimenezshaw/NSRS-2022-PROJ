@@ -109,6 +109,22 @@ INSERT INTO geodetic_crs VALUES(
     return str
 
 
+def create_compound_crss():
+    str = ""
+    for ref in refs:
+        prefix = f"{ref}{TRF}"
+        id = f"{prefix}_NAPGD"
+        crs = f"""
+INSERT INTO compound_crs VALUES(
+    '{AUTHORITY}','{id}',  -- code
+    '{prefix} + NAPGD2022 compound',          -- name
+    '{prefix} + NAPGD2022 compound',          -- description
+    '{AUTHORITY}','{prefix}_2D',  -- horizontal
+    '{AUTHORITY}','NAPGD2022',      -- vertical
+    0);"""
+        str += crs + usage(id, "compound_crs")
+    return str
+
 def create_vertical_datum():
     id = "NAPGD2022_datum"
     datum = f"""
@@ -162,6 +178,7 @@ def create_vertical_transformations():
     # so far we just delete the trigger.
     delete_trigger = """
 DROP TRIGGER grid_transformation_insert_trigger;"""
+
     str = f"""
 INSERT INTO grid_transformation VALUES(
     '{AUTHORITY}','{id}','ITRF2020 to NAPGD2022 height',NULL,
@@ -174,6 +191,41 @@ INSERT INTO grid_transformation VALUES(
     NULL,NULL,NULL,NULL,NULL,NULL,
     NULL,NULL,NULL,NULL,NULL,NULL,
     NULL,NULL,NULL,0);"""
+
+
+    for ref in refs:
+        prefix = f"{ref}{TRF}"
+        compound = f"{prefix}_NAPGD"
+        id_c = f"ITRF2020_to_{compound}"
+        str += f"""
+INSERT INTO grid_transformation VALUES(
+        '{AUTHORITY}','{id_c}','ITRF2020 to {compound} height',NULL,
+        'EPSG','1088','Geog3D to Geog2D+GravityRelatedHeight (gtx)',
+        'EPSG','9989', -- source CRS (ITRF2020)
+        '{AUTHORITY}','{compound}', -- target CRS
+        NULL,  -- accuracy
+        'EPSG','8666','Geoid (height correction) model file','{in_file}',
+        NULL,NULL,NULL,NULL,
+        NULL,NULL,NULL,NULL,NULL,NULL,
+        NULL,NULL,NULL,NULL,NULL,NULL,
+        NULL,NULL,NULL,0);"""
+        str += usage(id_c, 'grid_transformation')
+
+    #### uncommenting this code creates a transformation that is used instead of going through ITRF2020
+    #### however we would like to achieve that with a concatenated operation.
+    # str += f"""
+    # INSERT INTO grid_transformation VALUES(
+    #     '{AUTHORITY}','NATRF2022_to_NAPGD2022','NATRF2022 to NAPGD2022 height',NULL,
+    #     'EPSG','9665','Geographic3D to GravityRelatedHeight (gtx)',
+    #     '{AUTHORITY}','NATRF2022_3D', -- source CRS
+    #     '{AUTHORITY}','NAPGD2022', -- target CRS (NAPGD2022 height)
+    #     NULL,  -- accuracy
+    #     'EPSG','8666','Geoid (height correction) model file','{in_file}',
+    #     NULL,NULL,NULL,NULL,
+    #     NULL,NULL,NULL,NULL,NULL,NULL,
+    #     NULL,NULL,NULL,NULL,NULL,NULL,
+    #     NULL,NULL,NULL,0);"""
+    # str += usage('NATRF2022_to_NAPGD2022', "grid_transformation")
 
     alternative = f"""
 INSERT INTO grid_alternatives VALUES(
@@ -235,10 +287,10 @@ INSERT INTO helmert_transformation
     VALUES
     ('{AUTHORITY}', 'ITRF2020_to_{ref}', 'ITRF2020 to {ref}',
     'from https://beta.ngs.noaa.gov/NATRF2022/',
-    'EPSG', '1056', 'Time-dependent Coordinate Frame rotation (geocen)',
-    'EPSG', '9988',
-    '{AUTHORITY}', '{ref}_gc',
-    '0.01', -- accuracy
+    'EPSG', '1058', 'Time-dependent Coordinate Frame rotation (geog3D)',
+    'EPSG', '9989',
+    '{AUTHORITY}', '{ref}_3D',
+    '0.00', -- accuracy
     '0', '0', '0', 'EPSG', '1025',
     '0', '0', '0', 'EPSG', '1031',
     '0', 'EPSG', '1028',
@@ -324,6 +376,24 @@ INSERT INTO grid_alternatives VALUES(
         alt_str = alternative if d.get("omit_alternative", False) else ''
         str += transformation + usage(d["id"], "grid_transformation") + alt_str
     return str
+
+
+def create_concatenated_operations():
+    # try to fix the transformation NAD83(2011) -> NATRF2022 + NAPGD2022
+    # making a concatenated operation.
+    # NATRF2022 > ITRF2020 > NAPGD concatenated
+    str = f"""
+INSERT INTO "concatenated_operation" VALUES(
+    '{AUTHORITY}','NATRF2022_to_NAPGD2022_ct','NATRF2022 to NAPGD2022 concatenated',
+    'NATRF2022e2020 > ITRF2020 > NAPGD concatenated',
+    '{AUTHORITY}','NATRF2022_3D',
+    '{AUTHORITY}','NATRF2022_NAPGD',
+    0.0,
+    NULL,0);
+    INSERT INTO "concatenated_operation_step" VALUES('{AUTHORITY}','NATRF2022_to_NAPGD2022_ct',1,'{AUTHORITY}','ITRF2020_to_NATRF2022','reverse');
+    INSERT INTO "concatenated_operation_step" VALUES('{AUTHORITY}','NATRF2022_to_NAPGD2022_ct',2,'{AUTHORITY}','ITRF2020_to_NATRF2022_NAPGD','forward');
+"""
+    return str + usage('NATRF2022_to_NAPGD2022_ct', 'concatenated_operation')
 
 
 def dms2deg(dms):
@@ -487,10 +557,12 @@ str += create_geodetic_datums()
 str += create_geodetic_crss()
 str += create_vertical_datum()
 str += create_vertical_crss()
+str += create_compound_crss()
 str += create_vertical_transformations()
 str += create_nadcon_transformations()
 str += create_spcss()
 str += create_itrf2020_transformations()
+str += create_concatenated_operations()
 
 empty_filename = os.path.join(script_dir_name, "empty_aux_db.sql")
 if not os.path.exists(empty_filename):
