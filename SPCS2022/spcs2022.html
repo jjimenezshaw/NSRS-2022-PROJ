@@ -91,8 +91,10 @@
         const map = L.map('map').setView([35, -100], 3);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
-            attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>,' +
-                ' <a href="https://beta.ngs.noaa.gov/SPCS/">NOAA/NGS</a>',
+            attribution: '<a href="https://github.com/jjimenezshaw/NSRS-2022-PROJ">Source</a> ' +
+                '| &copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>,' +
+                ' <a href="https://beta.ngs.noaa.gov/SPCS/">NOAA/NGS</a>,' +
+                ' <a href="https://github.com/jjimenezshaw">JJS</a>',
         }).addTo(map);
 
         const layers = {
