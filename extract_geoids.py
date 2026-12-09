@@ -1,6 +1,7 @@
 import math
 import os
 from datetime import datetime
+import argparse
 
 import numpy as np
 from osgeo import gdal, osr
@@ -174,6 +175,13 @@ if __name__ == "__main__":
     INPUT_GGXF = "GEOID2022.beta_v0a.ggxf"
     OUTPUT_TIFF = "us_noaa_geoid2022_beta_v0a.tif"
 
+    parser = argparse.ArgumentParser(description="Generates geoid model file in GeoTIFF")
+    parser.add_argument("--float", help="Output as float32", action="store_true")
+    args = parser.parse_args()
     do_scale = True
+
+    if args.float:
+        do_scale = False
+        OUTPUT_TIFF = "us_noaa_geoid2022_beta_v0a.float32.tif"
 
     process_ggxf_to_multipage_tiff(INPUT_GGXF, OUTPUT_TIFF, do_scale)
